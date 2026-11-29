@@ -24,6 +24,14 @@
  * accessed bytes and the offset are consistent with previous array
  * accesses.
  *
+ * Wide-byte semantics (see the array operations in abstract_domain.hpp): while
+ * indices are constant, the cells are exactly the cells of the semantics. A
+ * store kills every cell it overlaps, and a load finds a value only in a
+ * cell with the same offset and size; otherwise the loaded variable is
+ * unknown. Once an array is smashed, an access with a size or offset
+ * inconsistent with the previous ones is not passed to the summary, so the
+ * summary only describes cells of one size.
+ *
  * Ghost variables:
  *
  * - Each concrete array cell is modeled by a scalar ghost

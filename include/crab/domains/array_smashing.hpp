@@ -5,6 +5,15 @@
  * bytes. This is important since this domain always smashes an array
  * so all accesses should have same size.  The domain checks for that.
  *
+ * Wide-byte semantics (see the array operations in abstract_domain.hpp): the
+ * index is ignored and one summary value describes every cell of the
+ * array, which is sound only while all accesses have the same size. The
+ * size of the last access is recorded: a load of another size is unknown,
+ * and a strong store of another size starts a new summary. A weak store of
+ * another size is currently ignored, although it may overwrite part of the
+ * summarized cells: e.g., after a[0] := 5 (4 bytes) and a weak
+ * a[2] := 7 (2 bytes), a load of 4 bytes at 0 still gives 5.
+ *
  * This domain also assumes that no region or references are passed to
  * it but it doesn't check for it.
  *

@@ -192,6 +192,19 @@ public:
 			   const variable_t &b1, const variable_t &b2) = 0;
   
   /**************************** Array operations *****************************/
+  // Wide-byte semantics. Arrays are byte-addressed: an access of elem_size N
+  // at index i covers the bytes [i, i+N). A store removes every cell
+  // overlapping [i, i+N) and creates the cell (i, N, val); a load at (i, N)
+  // returns the value of the cell (i, N) if it exists and any value
+  // otherwise (no cell, or a cell of another size). With N = 1 everywhere
+  // this is the usual map from indices to values, and it over-approximates
+  // a byte-addressable memory whatever its byte order. Array domains
+  // over-approximate the wide-byte semantics.
+  //
+  // E.g., after a[0] := 5 (4 bytes), a load of 4 bytes at 0 returns 5,
+  // while a load of 2 bytes at 0 returns any value; after a further
+  // a[2] := 7 (2 bytes), a load of 4 bytes at 0 returns any value.
+
   // make a fresh array with contents a[j] initialized to val such that
   // j \in [lb_idx,ub_idx] and j % elem_size == val.
   // elem_size is in bytes.

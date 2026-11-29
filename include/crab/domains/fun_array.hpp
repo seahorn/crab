@@ -36,6 +36,12 @@
  * not represent (e.g., p == 8*r with zones): the bound of an index gets
  * the expressions equivalent to it (see equivalent_expressions_api).
  *
+ * Wide-byte semantics (see the array operations in abstract_domain.hpp): each
+ * array has one element size N, from its first access, and its segments
+ * lie on the multiples of N, so the elements of a segmentation are cells
+ * of the semantics that never overlap. With N = 1 everywhere this is the
+ * paper's word-level domain.
+ *
  * Assumptions:
  *  - Indices are byte offsets, as in the other Crab array domains: the
  *    element after A[i] is A[i+N] for elements of N bytes (with N = 1, the
