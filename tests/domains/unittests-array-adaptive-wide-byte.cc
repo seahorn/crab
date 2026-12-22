@@ -26,9 +26,6 @@ using namespace ikos;
 namespace {
 using scalar_t = split_dbm_domain<z_number, varname_t>;
 using dom_t = array_adaptive_domain<scalar_t>;
-// fun_array instead of array_smashing for the smashed arrays
-using fa_dom_t = array_adaptive_domain<scalar_t, ArrayAdaptDefaultParams,
-                                       fun_array<scalar_t>>;
 using var_t = dom_t::variable_t;
 using lin_t = dom_t::linear_expression_t;
 using cst_t = dom_t::linear_constraint_t;
@@ -137,8 +134,8 @@ BOOST_AUTO_TEST_SUITE_END()
 // (4 bytes) and n in [0, 4], an access at n == 2 overlaps both cells.
 BOOST_FIXTURE_TEST_SUITE(fun_array_summary, fixture)
 
-fa_dom_t two_cells(const var_t &A, const var_t &n) {
-  fa_dom_t d;
+dom_t two_cells(const var_t &A, const var_t &n) {
+  dom_t d;
   d += cst_t(-lin_t(n), cst_t::INEQUALITY);
   d += cst_t(lin_t(n) - 4, cst_t::INEQUALITY);
   d.array_store(A, k(4), k(0), k(5), true);
@@ -148,7 +145,7 @@ fa_dom_t two_cells(const var_t &A, const var_t &n) {
 
 // A[n] := 5 removes the cell at 0 when n == 2, so A[0] is unknown
 BOOST_AUTO_TEST_CASE(unaligned_store_then_load) {
-  fa_dom_t d = two_cells(A, n);
+  dom_t d = two_cells(A, n);
   d.array_store(A, k(4), lin_t(n), k(5), false);
   print("A[0] := 5; A[4] := 5; A[n] := 5 with n in [0, 4]", d);
   BOOST_TEST(!loads(d, 0, 5));
@@ -156,14 +153,14 @@ BOOST_AUTO_TEST_CASE(unaligned_store_then_load) {
 
 // A[n] reads no cell when n == 2, so it is unknown
 BOOST_AUTO_TEST_CASE(unaligned_load) {
-  fa_dom_t d = two_cells(A, n);
+  dom_t d = two_cells(A, n);
   BOOST_TEST(loads(d, 4, 5));
   BOOST_TEST(!loads(d, lin_t(n), 5));
 }
 
 // A[0] := 5; A[4] := 7 (4 bytes), with j in [lo, hi]
-fa_dom_t cells_5_7(const var_t &A, const var_t &j, int lo, int hi) {
-  fa_dom_t d;
+dom_t cells_5_7(const var_t &A, const var_t &j, int lo, int hi) {
+  dom_t d;
   d += cst_t(lin_t(z_number(lo)) - j, cst_t::INEQUALITY);
   d += cst_t(lin_t(j) - hi, cst_t::INEQUALITY);
   d.array_store(A, k(4), k(0), k(5), true);
@@ -175,7 +172,7 @@ fa_dom_t cells_5_7(const var_t &A, const var_t &j, int lo, int hi) {
 // offset: A[4*j] := 9 with j in [2, 3] keeps A[0] == 5 and A[4] == 7
 BOOST_AUTO_TEST_CASE(aligned_store_keeps_cells) {
   var_t j(vfac["j"], crab::INT_TYPE, 32);
-  fa_dom_t d = cells_5_7(A, j, 2, 3);
+  dom_t d = cells_5_7(A, j, 2, 3);
   d.array_store(A, k(4), lin_t(z_number(4), j), k(9), false);
   print("A[0] := 5; A[4] := 7; A[4*j] := 9 with j in [2, 3]", d);
   BOOST_TEST(loads(d, 0, 5));
@@ -186,7 +183,7 @@ BOOST_AUTO_TEST_CASE(aligned_store_keeps_cells) {
 // x := A[4*j] with j in [0, 1] is 5 or 7, not 7
 BOOST_AUTO_TEST_CASE(aligned_load_reads_cells) {
   var_t j(vfac["j"], crab::INT_TYPE, 32);
-  fa_dom_t d = cells_5_7(A, j, 0, 1);
+  dom_t d = cells_5_7(A, j, 0, 1);
   d.array_load(x, A, k(4), lin_t(z_number(4), j));
   print("A[0] := 5; A[4] := 7; x := A[4*j] with j in [0, 1]", d);
   BOOST_TEST(!d.entails(cst_t(lin_t(x) - 7, cst_t::EQUALITY)));
@@ -197,7 +194,7 @@ BOOST_AUTO_TEST_CASE(aligned_load_reads_cells) {
 // With j in [0, 2], A[4*j] may be A[8], which no cell holds
 BOOST_AUTO_TEST_CASE(aligned_load_past_cells) {
   var_t j(vfac["j"], crab::INT_TYPE, 32);
-  fa_dom_t d = cells_5_7(A, j, 0, 2);
+  dom_t d = cells_5_7(A, j, 0, 2);
   d.array_load(x, A, k(4), lin_t(z_number(4), j));
   BOOST_TEST(!d.entails(cst_t(lin_t(x) - 7, cst_t::INEQUALITY)));
 }
@@ -208,11 +205,11 @@ BOOST_AUTO_TEST_CASE(aligned_load_past_cells) {
 // [2, 3], keeps A[0] == 5 and A[4] unknown
 BOOST_AUTO_TEST_CASE(smash_skips_cell_without_value) {
   var_t j(vfac["j"], crab::INT_TYPE, 32);
-  fa_dom_t l, r;
+  dom_t l, r;
   l.array_store(A, k(4), k(0), k(5), true);
   r.array_store(A, k(4), k(0), k(5), true);
   r.array_store(A, k(4), k(4), k(7), true);
-  fa_dom_t d = l | r;
+  dom_t d = l | r;
   d += cst_t(lin_t(z_number(2)) - j, cst_t::INEQUALITY);
   d += cst_t(lin_t(j) - 3, cst_t::INEQUALITY);
   d.array_store(A, k(4), lin_t(z_number(4), j), k(9), false);
@@ -226,7 +223,7 @@ BOOST_AUTO_TEST_CASE(smash_skips_cell_without_value) {
 // instead of being ignored: A[4*j] := 9 with j in [0, 1], then A[4*j] is 9
 BOOST_AUTO_TEST_CASE(store_into_array_without_cells) {
   var_t j(vfac["j"], crab::INT_TYPE, 32);
-  fa_dom_t d;
+  dom_t d;
   d += cst_t(-lin_t(j), cst_t::INEQUALITY);
   d += cst_t(lin_t(j) - 1, cst_t::INEQUALITY);
   d.array_store(A, k(4), lin_t(z_number(4), j), k(9), false);

@@ -18,15 +18,16 @@
  *
  * However, the domain only keeps track precisely of all bytes
  * contents as long as array writes use constant indexes. If an array
- * write with a non-constant index occurs then the array is _smashed_
- * into a single summarized variable. After that, all array writes are
- * modeled as weak updates, and only the number of accessed bytes is
- * checked against the previous array accesses.
+ * write with a non-constant index occurs then the array is _smashed_:
+ * its cells are handed to the summary domain, and all later accesses
+ * go to it. Only the number of accessed bytes is checked against the
+ * previous array accesses.
  *
  * The base domain, SummaryDomain, keeps the scalars, the cells' ghost
- * variables and the smashed arrays. It is array_smashing<NumDomain> by
- * default, and it can be any array domain on the numbers and variable names
- * of NumDomain, e.g. fun_array<NumDomain>.
+ * variables and the smashed arrays. It is fun_array<NumDomain> by
+ * default, which needs integer numbers, and it can be any array domain on
+ * the numbers and variable names of NumDomain, e.g.
+ * array_smashing<NumDomain>.
  *
  * Wide-byte semantics (see the array operations in abstract_domain.hpp):
  * while an array is not smashed, each cell <o, N> in its offset map stands
@@ -41,10 +42,11 @@
  * differs from the array's element size is not passed to SummaryDomain (a
  * load gives an unknown value and a store forgets the array), but its offset
  * is passed as it is, so soundness depends on SummaryDomain. fun_array is
- * sound. array_smashing is sound only if every access is at a multiple of its
- * size and no load reads memory that was never written, and only if no store
- * at a non-constant index was dropped before the array was smashed (e.g.,
- * because the array had no cells yet).
+ * sound. array_smashing, which keeps one value for all elements, is sound only
+ * if every access is at a multiple of its size and no load reads memory that
+ * was never written, and only if no store at a non-constant index was
+ * dropped before the array was smashed (e.g., because the array had no cells
+ * yet).
  *
  * Ghost variables:
  *
@@ -70,7 +72,7 @@
 #include <crab/domains/abstract_domain_mixins.hpp>
 #include <crab/domains/abstract_domain_params.hpp>
 #include <crab/domains/abstract_domain_specialized_traits.hpp>
-#include <crab/domains/array_smashing.hpp>
+#include <crab/domains/fun_array.hpp>
 #include <crab/domains/inter_abstract_operations.hpp>
 #include <crab/domains/interval.hpp>
 #include <crab/domains/patricia_trees.hpp>
@@ -94,11 +96,6 @@ namespace domains {
 // forward declaration
 template <typename Domain, typename Params, typename SummaryDomain>
 class array_adaptive_domain;
-
-// forward declaration
-template <class ScalarDom, class BoundDom, class ValueDom, class Params,
-          class EquivDom>
-class fun_array;
 
 namespace array_adaptive_impl {
 
@@ -900,7 +897,7 @@ public:
   CRAB_DOMAIN_SCOPED_STATS(&o, NAME, 0)
   
 template <typename NumDomain, typename Params = ArrayAdaptDefaultParams,
-          typename SummaryDomain = array_smashing<NumDomain>>
+          typename SummaryDomain = fun_array<NumDomain>>
 class array_adaptive_domain final
   : public abstract_domain_base<
         array_adaptive_domain<NumDomain, Params, SummaryDomain>,
