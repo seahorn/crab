@@ -31,6 +31,6 @@ jobs:
       # Checks-out the branch that triggered the workflow (or the merge commit
       # of the pull request) under $GITHUB_WORKSPACE
       - name: Check out Repo
-        uses: actions/checkout@v2
+        uses: actions/checkout@v5
       - name: Build crab (${{ matrix.config }}) and run tests
         run: docker/build.sh ${{ matrix.config }}
