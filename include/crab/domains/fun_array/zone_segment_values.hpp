@@ -393,6 +393,23 @@ public:
     }
   }
 
+  linear_constraint_system_t
+  to_linear_constraint_system(const variable_t &j) const override {
+    if (is_bottom()) {
+      return linear_constraint_system_t(linear_constraint_t::get_false());
+    }
+    linear_constraint_system_t res;
+    if (j == m_index) {
+      res = m_state.to_linear_constraint_system();
+    } else {
+      zones_t state(m_state);
+      state.rename({m_index}, {j});
+      res = state.to_linear_constraint_system();
+    }
+    res += m_bools.to_linear_constraint_system();
+    return res;
+  }
+
   void write(crab_os &o) const override {
     m_state.write(o);
     if (!m_bools.is_top() && !is_bottom()) {

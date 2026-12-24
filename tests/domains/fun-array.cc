@@ -877,6 +877,11 @@ public:
     }
   }
   void reduce(const ScalarDom &s) override { m_zones.reduce(s); }
+  // The flags are not linear constraints
+  linear_constraint_system_t
+  to_linear_constraint_system(const variable_t &j) const override {
+    return m_zones.to_linear_constraint_system(j);
+  }
 
   void write(crab::crab_os &o) const override {
     m_zones.write(o);

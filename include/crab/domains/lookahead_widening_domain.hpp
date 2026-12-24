@@ -28,6 +28,7 @@ class lookahead_widening_domain
 public:
   using this_type = lookahead_widening_domain<Dom, Params>;
   using abstract_domain_api_t = abstract_domain_api<this_type>;
+  using typename abstract_domain_api_t::array_constraint_system_t;
   using typename abstract_domain_api_t::disjunctive_linear_constraint_system_t;
   using typename abstract_domain_api_t::interval_t;
   using typename abstract_domain_api_t::linear_constraint_system_t;
@@ -363,6 +364,17 @@ public:
       return linear_constraint_system_t(linear_constraint_t::get_true());
     } else {
       return m_product.first().to_linear_constraint_system();
+    }
+  }
+
+  array_constraint_system_t to_array_constraint_system() const override {
+    if (is_bottom()) {
+      return array_constraint_system_t(
+          linear_constraint_system_t(linear_constraint_t::get_false()));
+    } else if (is_top()) {
+      return array_constraint_system_t();
+    } else {
+      return m_product.first().to_array_constraint_system();
     }
   }
 

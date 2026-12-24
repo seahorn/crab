@@ -67,6 +67,7 @@
 #include <crab/domains/union_find_domain.hpp>
 #include <crab/support/debug.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -126,6 +127,7 @@ private:
   using abstract_domain_t = abstract_domain_api<fun_array_t>;
 
 public:
+  using typename abstract_domain_t::array_constraint_system_t;
   using typename abstract_domain_t::disjunctive_linear_constraint_system_t;
   using typename abstract_domain_t::linear_constraint_system_t;
   using typename abstract_domain_t::linear_constraint_t;
@@ -261,6 +263,13 @@ private:
   // Pre-condition: m_groups.contains(a)
   const segmentation_t &shared_group_of(const variable_t &a) const {
     return *m_groups.get(a);
+  }
+
+  // The quantified index of the group whose representative array is a
+  static variable_t index_variable(const variable_t &a) {
+    auto &vfac = const_cast<varname_t *>(&(a.name()))->get_var_factory();
+    return variable_t(vfac.get_or_insert_varname(a.name(), "$j"),
+                      variable_type(MATH_INT_TYPE));
   }
 
   // The element size of array a, if known
@@ -1128,6 +1137,84 @@ public:
     for (auto csts : disj_csts) {
       csts += bounds;
       res += csts;
+    }
+    return res;
+  }
+
+  // to_linear_constraint_system, plus one quantified constraint per segment
+  // whose value is not top: the segment [Bk, Bk+1) of a group of arrays of
+  // N bytes gives
+  //
+  //   forall j in [Bk, Bk+1), j a multiple of N. Pk
+  //
+  // where an array A of the group stands for A[j] (N bytes). E.g.,
+  // {0} A==0 {i n}? T {+oo} gives forall j in [0, {i, n}) % N. A == 0.
+  // A segment that may be empty with a bottom value gives a false body: the
+  // segment is empty. Groups whose element size is unknown are skipped.
+  array_constraint_system_t to_array_constraint_system() const override {
+    using element_t = typename array_constraint_system_t::element;
+    using binder_t = typename array_constraint_system_t::binder;
+    using forall_t = typename array_constraint_system_t::forall_constraint;
+
+    array_constraint_system_t res(to_linear_constraint_system());
+    if (is_bottom()) {
+      return res;
+    }
+    auto exprs_of = [](const BoundDom &b) {
+      std::vector<linear_expression_t> res;
+      for (auto const &e : b.expressions()) {
+        res.push_back(e.to_linear_expression());
+      }
+      return res;
+    };
+    for (auto const &kv : m_groups.equiv_classes_elems()) {
+      boost::optional<uint64_t> size;
+      for (auto const &a : kv.second) {
+        if ((size = elem_size_of(m_elem_size, a))) {
+          break;
+        }
+      }
+      if (!size) {
+        continue;
+      }
+      // The arrays of the group with that size, standing for A[j]
+      variable_t j = index_variable(kv.first);
+      typename array_constraint_system_t::element_map_t elements;
+      for (auto const &a : kv.second) {
+        auto s = elem_size_of(m_elem_size, a);
+        if (s && *s == *size) {
+          elements.insert({a, element_t(a, j, step_of(*size))});
+        }
+      }
+      const segmentation_t &seg = shared_group_of(kv.first);
+      for (std::size_t k = 0, n = seg.size(); k < n; ++k) {
+        const ValueDom &v = seg.value(k);
+        if (v.is_top()) {
+          continue;
+        }
+        // Constraints on arrays without an element are dropped
+        linear_constraint_system_t body;
+        for (auto const &c : v.to_linear_constraint_system(j)) {
+          auto const &e = c.expression();
+          if (std::all_of(e.variables_begin(), e.variables_end(),
+                          [&elements](const variable_t &x) {
+                            return !x.get_type().is_array() ||
+                                   elements.count(x) > 0;
+                          })) {
+            body += c;
+          }
+        }
+        if (body.is_true()) {
+          continue;
+        }
+        std::vector<linear_expression_t> upper;
+        if (k + 1 < n) {
+          upper = exprs_of(seg.bound(k + 1));
+        }
+        res += forall_t({binder_t(j, exprs_of(seg.bound(k)), std::move(upper),
+                                  step_of(*size))},
+                        elements, std::move(body));
+      }
     }
     return res;
   }

@@ -4,6 +4,7 @@
 #include <crab/domains/inter_abstract_operations_callsite_info.hpp>
 #include <crab/domains/boolean.hpp>
 #include <crab/fixpoint/thresholds.hpp>
+#include <crab/types/array_constraints.hpp>
 #include <crab/types/linear_constraints.hpp>
 #include <crab/types/reference_constraints.hpp>
 #include <crab/types/variable.hpp>
@@ -72,6 +73,8 @@ public:
       ikos::linear_constraint_system<number_t, varname_t>;
   using disjunctive_linear_constraint_system_t =
       ikos::disjunctive_linear_constraint_system<number_t, varname_t>;
+  using array_constraint_system_t =
+      array_constraint_system<number_t, varname_t>;
   using variable_t = variable<number_t, varname_t>;
   using variable_or_constant_t = variable_or_constant<number_t, varname_t>;
   using variable_vector_t = std::vector<variable_t>;
@@ -387,6 +390,14 @@ public:
   // of linear constraints.
   virtual disjunctive_linear_constraint_system_t
   to_disjunctive_linear_constraint_system() const = 0;
+
+  // Convert the abstract state into a conjunction of linear constraints and
+  // universally quantified constraints over array elements. Only array
+  // domains have the latter, so by default this is
+  // to_linear_constraint_system.
+  virtual array_constraint_system_t to_array_constraint_system() const {
+    return array_constraint_system_t(to_linear_constraint_system());
+  }
 
   // Rename in the abstract state the variables "from" with those from to.
   //

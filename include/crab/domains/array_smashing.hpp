@@ -43,6 +43,9 @@
 #include <crab/support/debug.hpp>
 #include <crab/support/stats.hpp>
 
+#include <map>
+#include <set>
+
 namespace crab {
 
 namespace domains {
@@ -73,6 +76,7 @@ private:
   using abstract_domain_t = abstract_domain_api<array_smashing_t>;
 
 public:
+  using typename abstract_domain_t::array_constraint_system_t;
   using typename abstract_domain_t::disjunctive_linear_constraint_system_t;
   using typename abstract_domain_t::linear_constraint_system_t;
   using typename abstract_domain_t::linear_constraint_t;
@@ -114,7 +118,7 @@ private:
   }
 
   variable_t mk_scalar_var(const variable_t &array_var,
-                           uint64_t size /*bytes*/) {
+                           uint64_t size /*bytes*/) const {
     auto array_ty = array_var.get_type();
     assert(array_ty.is_bool_array() || array_ty.is_integer_array() ||
            array_ty.is_math_integer_array() || array_ty.is_real_array());
@@ -740,6 +744,78 @@ public:
       if (!filtered_csts.is_true()) {
         res += filtered_csts;
       }
+    }
+    return res;
+  }
+
+  // The summary A.smashed of an array A stands for any element of A, each
+  // summary independently: a constraint over the summaries of A and B holds
+  // for every element of A and every element of B. So the constraints of
+  // the base domain are grouped by the summaries they mention, and each
+  // group gives
+  //
+  //   forall i. forall k. phi(A, B, scalars)
+  //
+  // where A stands for A[i] and B for B[k], over all indices. Constraints
+  // without summaries are linear constraints. Constraints on a summary whose
+  // element size is unknown are dropped.
+  array_constraint_system_t to_array_constraint_system() const override {
+    using element_t = typename array_constraint_system_t::element;
+    using binder_t = typename array_constraint_system_t::binder;
+    using forall_t = typename array_constraint_system_t::forall_constraint;
+
+    linear_constraint_system_t csts = m_base_dom.to_linear_constraint_system();
+    if (csts.is_false() || m_last_access_env.is_bottom()) {
+      return array_constraint_system_t(
+          linear_constraint_system_t(linear_constraint_t::get_false()));
+    }
+    // summary -> (its binder, its element)
+    std::map<variable_t, std::pair<variable_t, element_t>> summaries;
+    for (auto it = m_last_access_env.begin(), et = m_last_access_env.end();
+         it != et; ++it) {
+      variable_t a = it->first;
+      bytes_t size = it->second;
+      if (size.is_constant()) {
+        auto &vfac = const_cast<varname_t *>(&(a.name()))->get_var_factory();
+        variable_t i(vfac.get_or_insert_varname(a.name(), "$i"),
+                     variable_type(MATH_INT_TYPE));
+        number_t n(static_cast<int64_t>(size.get_constant()));
+        summaries.insert(
+            {mk_scalar_var(a, size.get_constant()), {i, element_t(a, i, n)}});
+      }
+    }
+    array_constraint_system_t res;
+    std::map<std::set<variable_t>, linear_constraint_system_t> by_summaries;
+    for (auto const &cst : csts) {
+      std::set<variable_t> mentioned;
+      bool unknown = false;
+      for (auto it = cst.expression().variables_begin(),
+                et = cst.expression().variables_end();
+           it != et; ++it) {
+        if (summaries.count(*it) > 0) {
+          mentioned.insert(*it);
+        } else if (it->name().str().find(".smashed") != std::string::npos) {
+          unknown = true;
+        }
+      }
+      if (unknown) {
+        continue;
+      }
+      if (mentioned.empty()) {
+        res += linear_constraint_system_t(cst);
+      } else {
+        by_summaries[mentioned] += cst;
+      }
+    }
+    for (auto const &kv : by_summaries) {
+      std::vector<binder_t> binders;
+      typename array_constraint_system_t::element_map_t elements;
+      for (auto const &v : kv.first) {
+        auto const &se = summaries.at(v);
+        binders.push_back(binder_t(se.first));
+        elements.insert({v, se.second});
+      }
+      res += forall_t(std::move(binders), std::move(elements), kv.second);
     }
     return res;
   }

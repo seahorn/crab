@@ -94,6 +94,13 @@ public:
   // Meet with what s knows about the scalars this value mentions
   virtual void reduce(const ScalarDom &s) = 0;
 
+  // What holds for the element at index j of every array of the group, as
+  // linear constraints over the arrays, j and scalars: an array A stands
+  // for A[j] (to_array_constraint_system). E.g., A == j + 2 for
+  // forall j. A[j] == j + 2.
+  virtual linear_constraint_system_t
+  to_linear_constraint_system(const variable_t &j) const = 0;
+
   virtual void write(crab_os &o) const = 0;
 };
 

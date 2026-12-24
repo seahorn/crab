@@ -919,6 +919,7 @@ private:
   using abstract_domain_t = abstract_domain_api<array_adaptive_domain_t>;
 
 public:
+  using typename abstract_domain_t::array_constraint_system_t;
   using typename abstract_domain_t::disjunctive_linear_constraint_system_t;
   using typename abstract_domain_t::interval_t;
   using typename abstract_domain_t::linear_constraint_system_t;
@@ -3189,6 +3190,36 @@ public:
       auto filtered_csts = filter_nonscalar_vars(std::move(csts));
       if (!filtered_csts.is_true()) {
         res += filtered_csts;
+      }
+    }
+    return res;
+  }
+
+  // The summary domain's constraints, where the ghost variable of each cell
+  // of an array that is not smashed stands for the cell's element: e.g.,
+  // the ghost of <0, 4> of A stands for A[0:4].
+  array_constraint_system_t to_array_constraint_system() const override {
+    using element_t = typename array_constraint_system_t::element;
+
+    array_constraint_system_t res = m_base_dom.to_array_constraint_system();
+    if (res.is_false()) {
+      return res;
+    }
+    for (auto it = m_array_map.begin(), et = m_array_map.end(); it != et;
+         ++it) {
+      variable_t a = it->first;
+      array_state as = it->second;
+      if (as.is_smashed()) {
+        continue;
+      }
+      for (auto const &c : as.get_offset_map().get_all_cells()) {
+        if (auto ghost = m_cell_ghost_man.get_ghost(a, c)) {
+          res.add_element(
+              *ghost,
+              element_t(a,
+                        number_t(static_cast<int64_t>(c.get_offset().index())),
+                        number_t(static_cast<int64_t>(c.get_size()))));
+        }
       }
     }
     return res;

@@ -34,6 +34,7 @@ public:
   using varname_t = typename Domain::varname_t;
   using powerset_domain_t = powerset_domain<Domain, Params>;
   using abstract_domain_t = abstract_domain_api<powerset_domain_t>;
+  using typename abstract_domain_t::array_constraint_system_t;
   using typename abstract_domain_t::disjunctive_linear_constraint_system_t;
   using typename abstract_domain_t::interval_t;
   using typename abstract_domain_t::linear_constraint_system_t;
@@ -963,6 +964,12 @@ public:
   linear_constraint_system_t to_linear_constraint_system() const override {
     Domain smashed = smash_disjuncts(*this);
     return smashed.to_linear_constraint_system();
+  }
+
+  // The join of the disjuncts, as to_linear_constraint_system
+  array_constraint_system_t to_array_constraint_system() const override {
+    Domain smashed = smash_disjuncts(*this);
+    return smashed.to_array_constraint_system();
   }
 
   disjunctive_linear_constraint_system_t
