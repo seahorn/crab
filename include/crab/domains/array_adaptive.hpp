@@ -1464,7 +1464,8 @@ private:
       array_state ls = l ? *l : array_state();
       array_state rs = r ? *r : array_state();
       // the element size: of the smashed side, or of every cell
-      boost::optional<uint64_t> sz;
+      // make_optional(false, 0) silences gcc's -Wmaybe-uninitialized
+      boost::optional<uint64_t> sz = boost::make_optional(false, uint64_t(0));
       bool same_size = true;
       auto add_size = [&sz, &same_size](boost::optional<uint64_t> n) {
         if (!n || (sz && *sz != *n)) {
