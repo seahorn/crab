@@ -361,17 +361,17 @@ public:
  *  ------------------------------
  * | region domain               |     variable
  *  ------------------------------
- * | array_adaptive domain       |     variable on non-smashed arrays and none for smashed 
+ * | array_adaptive domain       |     variable on non-smashed arrays and none for smashed
  *  ------------------------------
- * | array_smashing              |     fixed
+ * | array summary domain        |     fixed
  *  ------------------------------
  * | product(boolean, numerical) |     none
  *  ------------------------------
  * | product of numerical domains|     none
  *  ------------------------------
  *
- * This domain configuration breaks the array_smashing domain because
- * it assumes that array variables cannot be renamed. However,
+ * This domain configuration breaks an array summary domain that assumes
+ * that array variables cannot be renamed. However,
  * ghost_variable_manager_with_variable_naming renames array
  * variables.
  *
@@ -380,7 +380,7 @@ public:
  *  ------------------------------
  * | array_adaptive domain       |
  *  ------------------------------
- * | array_smashing              |
+ * | array summary domain        |
  *  ------------------------------
  * | product(boolean, numerical) |
  *  ------------------------------

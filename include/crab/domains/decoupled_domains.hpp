@@ -189,6 +189,7 @@ public:
   using decoupled_domain_t = decoupled_domain<AscDscPair, Params>;
 
   using abstract_domain_t = abstract_domain_api<decoupled_domain_t>;
+  using typename abstract_domain_t::array_constraint_system_t;
   using typename abstract_domain_t::disjunctive_linear_constraint_system_t;
   using typename abstract_domain_t::interval_t;
   using typename abstract_domain_t::linear_constraint_system_t;
@@ -1111,6 +1112,14 @@ public:
       return get_asc().to_disjunctive_linear_constraint_system();
     } else {
       return get_dsc().to_disjunctive_linear_constraint_system();
+    }
+  }
+
+  array_constraint_system_t to_array_constraint_system() const override {
+    if (is_asc_phase()) {
+      return get_asc().to_array_constraint_system();
+    } else {
+      return get_dsc().to_array_constraint_system();
     }
   }
 

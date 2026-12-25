@@ -18,11 +18,35 @@
  *
  * However, the domain only keeps track precisely of all bytes
  * contents as long as array writes use constant indexes. If an array
- * write with a non-constant index occurs then the array is _smashed_
- * into a single summarized variable. After that, all array writes are
- * modeled as weak updates but we still ensure that the number of
- * accessed bytes and the offset are consistent with previous array
- * accesses.
+ * write with a non-constant index occurs then the array is _smashed_:
+ * its cells are handed to the summary domain, and all later accesses
+ * go to it. Only the number of accessed bytes is checked against the
+ * previous array accesses.
+ *
+ * The base domain, SummaryDomain, keeps the scalars, the cells' ghost
+ * variables and the smashed arrays. It is fun_array<NumDomain> by
+ * default, which needs integer numbers, and it can be any array domain on
+ * the numbers and variable names of NumDomain, e.g.
+ * array_smashing<NumDomain>.
+ *
+ * Wide-byte semantics (see the array operations in abstract_domain.hpp):
+ * while an array is not smashed, each cell <o, N> in its offset map stands
+ * for the cell of the semantics with offset o and size N, and the cell's
+ * ghost variable describes that cell's value. A store at a constant index
+ * kills every cell it overlaps and creates its own, as the semantics does. A
+ * load at a constant index o of N bytes reads the ghost variable of <o, N>
+ * if that cell is in the map, and otherwise gives an unknown value, which is
+ * also the case where the semantics may have no such cell. When an array is
+ * smashed, or read at a non-constant index, its cells are passed to
+ * SummaryDomain, each at its own offset. After that, an access whose size
+ * differs from the array's element size is not passed to SummaryDomain (a
+ * load gives an unknown value and a store forgets the array), but its offset
+ * is passed as it is, so soundness depends on SummaryDomain. fun_array is
+ * sound. array_smashing, which keeps one value for all elements, is sound only
+ * if every access is at a multiple of its size and no load reads memory that
+ * was never written, and only if no store at a non-constant index was
+ * dropped before the array was smashed (e.g., because the array had no cells
+ * yet).
  *
  * Ghost variables:
  *
@@ -48,7 +72,7 @@
 #include <crab/domains/abstract_domain_mixins.hpp>
 #include <crab/domains/abstract_domain_params.hpp>
 #include <crab/domains/abstract_domain_specialized_traits.hpp>
-#include <crab/domains/array_smashing.hpp>
+#include <crab/domains/fun_array.hpp>
 #include <crab/domains/inter_abstract_operations.hpp>
 #include <crab/domains/interval.hpp>
 #include <crab/domains/patricia_trees.hpp>
@@ -60,6 +84,7 @@
 #include <algorithm>
 #include <functional>
 #include <set>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -69,9 +94,21 @@ namespace crab {
 namespace domains {
   
 // forward declaration
-template <typename Domain, typename Params> class array_adaptive_domain;
+template <typename Domain, typename Params, typename SummaryDomain>
+class array_adaptive_domain;
 
 namespace array_adaptive_impl {
+
+// Whether a summary domain keeps each element at its own offset, with the
+// elements never stored unknown (fun_array), rather than one value for all
+// elements (array_smashing)
+template <class SummaryDomain>
+struct summary_keeps_offsets : std::false_type {};
+template <class ScalarDom, class BoundDom, class ValueDom, class Params,
+          class EquivDom>
+struct summary_keeps_offsets<
+    fun_array<ScalarDom, BoundDom, ValueDom, Params, EquivDom>>
+    : std::true_type {};
 
 // forward declaration
 class offset_map;
@@ -268,7 +305,8 @@ inline Set set_difference(Set &s1, const typename Set::key_type &e) {
  */
 class offset_map_t {
 private:
-  template <typename Dom, typename Params> friend class crab::domains::array_adaptive_domain;
+  template <typename Dom, typename Params, typename SummaryDomain>
+  friend class crab::domains::array_adaptive_domain;
 
   using cell_set_t = std::set<cell_t>;
 
@@ -858,21 +896,30 @@ public:
 #define ARRAY_ADAPTIVE_DOMAIN_SCOPED_STATS_ASSIGN_CTOR(NAME) \
   CRAB_DOMAIN_SCOPED_STATS(&o, NAME, 0)
   
-template <typename NumDomain, typename Params = ArrayAdaptDefaultParams>
+template <typename NumDomain, typename Params = ArrayAdaptDefaultParams,
+          typename SummaryDomain = fun_array<NumDomain>>
 class array_adaptive_domain final
-  : public abstract_domain_base<array_adaptive_domain<NumDomain, Params>,
-                                region_and_reference_operations_not_implemented,
-                                default_inter_operations> {
+  : public abstract_domain_base<
+        array_adaptive_domain<NumDomain, Params, SummaryDomain>,
+        region_and_reference_operations_not_implemented,
+        default_inter_operations> {
 
 public:
   using number_t = typename NumDomain::number_t;
   using varname_t = typename NumDomain::varname_t;
 
+  static_assert(
+      std::is_same<number_t, typename SummaryDomain::number_t>::value &&
+          std::is_same<varname_t, typename SummaryDomain::varname_t>::value,
+      "SummaryDomain must have the numbers and variable names of NumDomain");
+
 private:
-  using array_adaptive_domain_t = array_adaptive_domain<NumDomain, Params>;
+  using array_adaptive_domain_t =
+      array_adaptive_domain<NumDomain, Params, SummaryDomain>;
   using abstract_domain_t = abstract_domain_api<array_adaptive_domain_t>;
 
 public:
+  using typename abstract_domain_t::array_constraint_system_t;
   using typename abstract_domain_t::disjunctive_linear_constraint_system_t;
   using typename abstract_domain_t::interval_t;
   using typename abstract_domain_t::linear_constraint_system_t;
@@ -883,7 +930,7 @@ public:
   using typename abstract_domain_t::variable_or_constant_vector_t;
   using typename abstract_domain_t::variable_t;
   using typename abstract_domain_t::variable_vector_t;
-  using base_domain_t = array_smashing<NumDomain>;
+  using base_domain_t = SummaryDomain;
 
 private:
   using type_t = typename variable_t::type_t;
@@ -892,6 +939,14 @@ private:
   using cell_t = array_adaptive_impl::cell_t;
   using constant_value = array_adaptive_impl::constant_value;
   using cell_ghost_man_t = array_adaptive_impl::cell_ghost_man<base_domain_t>;
+
+  // If the summary keeps each element at its own offset, smashing skips a
+  // cell whose value is unknown (e.g., a cell created on one side of a join
+  // only), and an array without cells can be smashed: in both cases the
+  // summary leaves those elements unknown. With one value for all elements
+  // the array is forgotten instead, or not smashed.
+  static constexpr bool summary_keeps_offsets =
+      array_adaptive_impl::summary_keeps_offsets<SummaryDomain>::value;
 
   class array_state {
     // whether the array has been smashed
@@ -917,6 +972,7 @@ private:
       return true;
     }
 
+  public:
     // Smash the array if it's safe to do so.
     void smash_array(const variable_t &a, const constant_value &elem_sz,
                      cell_ghost_man_t &cm, base_domain_t &base_dom) {
@@ -927,6 +983,10 @@ private:
 
       std::vector<cell_t> cells = get_offset_map().get_all_cells();
       if (cells.empty()) {
+        if (summary_keeps_offsets && elem_sz.get_uint64_val()) {
+          m_is_smashed = true;
+          m_element_sz = elem_sz;
+        }
         return;
       }
 
@@ -965,6 +1025,8 @@ private:
           if (boost::optional<variable_t> c_scalar_var = cm.get_ghost(a, c)) {
             base_dom.array_store(a, c.get_size(), idx, *c_scalar_var,
                                  is_strong_update);
+          } else if (summary_keeps_offsets) {
+            // the summary leaves c unknown
           } else {
             CRAB_LOG(
                 "array-adaptive",
@@ -996,6 +1058,7 @@ private:
       }
     }
 
+  private:
     void do_sanity_checks() const {
       if (m_element_sz.is_bottom()) {
         CRAB_ERROR("array_state::m_element_sz cannot be bottom");
@@ -1125,7 +1188,7 @@ private:
                                uint64_t elem_sz,
                                bool allow_start_at_nonzero_offset) {
       if (cells.empty()) {
-        return false;
+        return summary_keeps_offsets;
       }
 
       offset_t start_offset = cells[0].get_offset();
@@ -1363,6 +1426,99 @@ private:
   cell_ghost_man_t m_cell_ghost_man;
 
 private:
+  // Before a join, if the summary keeps offsets: an array whose cells
+  // differ between the two sides, or that only one side has, is smashed on
+  // both, so that the summary's join relates the cells to the variables
+  // equal to their offsets. E.g., cells at 0..24 with i == 32 on one side
+  // and at 0..32 with i == 40 on the other become, with fun_array,
+  // {32 i} {} {+oo} and {32} 0 {40 i} {} {+oo}, joined into
+  // {32} 0 {i}? {} {+oo}. Such an array, written by a loop at moving
+  // offsets, would be smashed by its next store at a non-constant index
+  // anyway.
+  static void smash_changed_arrays(array_state_map_t &left_map,
+                                   cell_ghost_man_t &left_cm,
+                                   base_domain_t &left_dom,
+                                   array_state_map_t &right_map,
+                                   cell_ghost_man_t &right_cm,
+                                   base_domain_t &right_dom) {
+    if (!summary_keeps_offsets) {
+      return;
+    }
+    std::vector<variable_t> arrays;
+    for (auto const &kv : left_map) {
+      arrays.push_back(kv.first);
+    }
+    for (auto const &kv : right_map) {
+      if (!left_map.find(kv.first)) {
+        arrays.push_back(kv.first);
+      }
+    }
+    for (auto const &a : arrays) {
+      const array_state *l = left_map.find(a);
+      const array_state *r = right_map.find(a);
+      if (l && r &&
+          (l->is_smashed() || r->is_smashed() || *l == *r)) {
+        // the join smashes the side that is not, if any
+        continue;
+      }
+      array_state ls = l ? *l : array_state();
+      array_state rs = r ? *r : array_state();
+      // the element size: of the smashed side, or of every cell
+      // make_optional(false, 0) silences gcc's -Wmaybe-uninitialized
+      boost::optional<uint64_t> sz = boost::make_optional(false, uint64_t(0));
+      bool same_size = true;
+      auto add_size = [&sz, &same_size](boost::optional<uint64_t> n) {
+        if (!n || (sz && *sz != *n)) {
+          same_size = false;
+        }
+        sz = n;
+      };
+      for (const array_state *s : {&ls, &rs}) {
+        if (s->is_smashed()) {
+          add_size(s->get_element_sz().get_uint64_val());
+        } else {
+          for (auto const &c : s->get_offset_map().get_all_cells()) {
+            add_size(static_cast<uint64_t>(c.get_size()));
+          }
+        }
+      }
+      if (!sz || !same_size) {
+        CRAB_LOG("array-adaptive-smash",
+                 crab::outs() << "join does not smash " << a
+                              << " because its cells have different or "
+                                 "unknown sizes\n";);
+        continue;
+      }
+      CRAB_LOG("array-adaptive-smash",
+               crab::outs() << "join smashes " << a << " with element size "
+                            << *sz << " because "
+                            << (!l   ? "it is only on the right"
+                                : !r ? "it is only on the left"
+                                     : "its cells differ")
+                            << "\n";
+               for (auto const &side
+                    : {std::make_pair("left: ", &ls),
+                       std::make_pair("right:", &rs)}) {
+                 crab::outs() << "\t" << side.first << " ";
+                 if (side.second->is_smashed()) {
+                   crab::outs() << "already smashed";
+                 } else {
+                   crab::outs() << side.second->get_offset_map();
+                 }
+                 crab::outs() << "\n";
+               });
+      constant_value elem_sz(static_cast<int64_t>(*sz));
+      if (!ls.is_smashed()) {
+        ls.smash_array(a, elem_sz, left_cm, left_dom);
+        left_map.set(a, ls);
+      }
+      if (!rs.is_smashed()) {
+        rs.smash_array(a, elem_sz, right_cm, right_dom);
+        right_map.set(a, rs);
+      }
+    }
+  }
+
   const array_state &lookup_array_state(const variable_t &v) {
     if (is_bottom()) {
       CRAB_ERROR("cannot call lookup_array_state on bottom");
@@ -1478,6 +1634,24 @@ private:
         offset_map.remove(cells);
       }
     }
+  }
+
+  // Kill the cells of a that overlap the bytes [from, to), unless a is
+  // smashed. E.g., with cells [0..3], [4..7] and [8..11], from = 4 and
+  // to = 8 kill [4..7].
+  void kill_cells_between(const variable_t &a, number_t from, number_t to) {
+    const array_state &as = lookup_array_state(a);
+    if (as.is_smashed() || !(from < to)) {
+      return;
+    }
+    array_state next_as(as);
+    offset_map_t &offset_map = next_as.get_offset_map();
+    std::vector<cell_t> cells;
+    offset_map.get_overlap_cells(
+        offset_t(static_cast<int64_t>(from)),
+        static_cast<uint64_t>(static_cast<int64_t>(to - from)), cells);
+    kill_cells(a, cells, offset_map);
+    m_array_map.set(a, next_as);
   }
 
   // Helper that assign rhs to lhs by switching to the version with
@@ -1777,10 +1951,13 @@ public:
 
       base_domain_t right_dom(other.m_base_dom);
       cell_ghost_man_t right_cell_ghost_man(other.m_cell_ghost_man);
+      array_state_map_t right_array_map(other.m_array_map);
+      smash_changed_arrays(m_array_map, m_cell_ghost_man, m_base_dom,
+                           right_array_map, right_cell_ghost_man, right_dom);
 
       // this must be done before the renaming
       m_array_map = std::move(
-          m_array_map.join(other.m_array_map, m_cell_ghost_man, m_base_dom,
+          m_array_map.join(right_array_map, m_cell_ghost_man, m_base_dom,
                            right_cell_ghost_man, right_dom));
 
       cell_ghost_man_t out_cell_ghost_man =
@@ -1809,10 +1986,15 @@ public:
       base_domain_t right_dom(other.m_base_dom);
       cell_ghost_man_t right_cell_ghost_man(other.m_cell_ghost_man);
 
+      array_state_map_t left_array_map(m_array_map);
+      array_state_map_t right_array_map(other.m_array_map);
+      smash_changed_arrays(left_array_map, left_cell_ghost_man, left_dom,
+                           right_array_map, right_cell_ghost_man, right_dom);
+
       // Must be done before the renaming.
       auto out_array_map = std::move(
-          m_array_map.join(other.m_array_map, left_cell_ghost_man, left_dom,
-                           right_cell_ghost_man, right_dom));
+          left_array_map.join(right_array_map, left_cell_ghost_man, left_dom,
+                              right_cell_ghost_man, right_dom));
 
       cell_ghost_man_t out_cell_ghost_man =
           left_cell_ghost_man.join(right_cell_ghost_man, left_dom, right_dom);
@@ -2433,6 +2615,10 @@ public:
             for (unsigned k = 0, num_cells = cells.size(); k < num_cells; ++k) {
               const cell_t &c = cells[k];
               auto c_scalar_opt = get_scalar(a, c);
+              if (!c_scalar_opt && summary_keeps_offsets) {
+                // the temporary array leaves c unknown
+                continue;
+              }
               if (!c_scalar_opt) {
                 CRAB_LOG("array-adaptive",
                          CRAB_WARN("array adaptive: ignored array load from ",
@@ -2443,8 +2629,11 @@ public:
                 found_cell_without_scalar = true;
                 break;
               }
+              // each cell at its own offset: a summary domain that
+              // keeps offsets (e.g., fun_array) must not see it at i
               const bool is_strong_update = (k == 0);
-              m_base_dom.array_store(tmp_var, elem_size, i, *c_scalar_opt,
+              linear_expression_t c_idx(number_t(c.get_offset().index()));
+              m_base_dom.array_store(tmp_var, elem_size, c_idx, *c_scalar_opt,
                                      is_strong_update);
             }
             if (found_cell_without_scalar) {
@@ -2559,12 +2748,18 @@ public:
             for (unsigned k = 0, num_cells = cells.size(); k < num_cells; ++k) {
               const cell_t &c = cells[k];
               auto c_scalar_opt = get_scalar(a, c);
+              if (!c_scalar_opt && summary_keeps_offsets) {
+                // the summary leaves c unknown
+                continue;
+              }
               if (!c_scalar_opt) {
                 found_cell_without_scalar = true;
                 break;
               }
+              // each cell at its own offset, as in smash_array
               const bool is_strong_update = (k == 0);
-              m_base_dom.array_store(a, elem_size, i, *c_scalar_opt,
+              linear_expression_t c_idx(number_t(c.get_offset().index()));
+              m_base_dom.array_store(a, elem_size, c_idx, *c_scalar_opt,
                                      is_strong_update);
               CRAB_LOG("array-adaptive-smash",
                        crab::outs() << "\tAfter smashing " << *c_scalar_opt
@@ -2648,21 +2843,18 @@ public:
     uint64_t e_sz = check_and_get_elem_size(elem_size);
     interval_t lb_i = to_interval(lb_idx);
     auto lb = lb_i.singleton();
-    if (!lb) {
-      CRAB_WARN("array adaptive store range ignored because ", "lower bound",
-                lb_idx, " is not constant");
-      return;
-    }
-
     interval_t ub_i = to_interval(ub_idx);
     auto ub = ub_i.singleton();
-    if (!ub) {
-      CRAB_WARN("array adaptive store range ignored because ", "upper bound ",
-                ub_idx, " is not constant");
+    if (!lb || !ub) {
+      // The range may overlap any cell, so none of them can be kept
+      CRAB_WARN("array adaptive store range forgets ", a, " because bound ",
+                (!lb ? lb_idx : ub_idx), " is not constant");
+      forget_array(a);
       return;
     }
 
     if (!(*lb <= *ub)) {
+      // The range is empty: nothing is stored
       CRAB_WARN("array adaptive store range ignored because lower bound ", *lb,
                 " is not less or equal than upper bound ", *ub);
       return;
@@ -2677,13 +2869,20 @@ public:
                 crab_domain_params_man::get().array_adaptive_max_array_size()) -
             1) *
            e_sz);
-      CRAB_WARN("array adaptive store range will ignore indexes greater than ",
+      CRAB_WARN("array adaptive store range forgets the cells after index ",
                 e);
     }
 
     for (number_t i = *lb; i <= e;) {
       array_store(a, elem_size, i, val, false);
       i = i + e_sz;
+    }
+
+    if (e < *ub && !is_bottom()) {
+      // The elements after e are not stored one by one: the cells they
+      // overlap are killed instead. A smashed summary already includes val
+      // from the stores above.
+      kill_cells_between(a, e + number_t(e_sz), *ub + number_t(e_sz));
     }
   }
 
@@ -2920,17 +3119,19 @@ public:
     base_domain_t base_dom(invariant.m_base_dom);
     interval_t lb_i = to_interval(lb_idx, base_dom);
     auto lb = lb_i.singleton();
-    if (!lb) {
-      return;
-    }
-
     interval_t ub_i = to_interval(ub_idx, base_dom);
     auto ub = ub_i.singleton();
-    if (!ub) {
+    if (!lb || !ub) {
+      // As in the forward direction, the range may overlap any cell: their
+      // contents before the store are unknown. Meet with the forward
+      // invariant, as backward_array_store does for a non-constant index.
+      forget_array(a);
+      *this = *this & invariant;
       return;
     }
 
     if (!(*lb <= *ub)) {
+      // The range is empty: nothing is stored
       return;
     }
 
@@ -2948,6 +3149,14 @@ public:
     for (number_t i = *lb; i <= e;) {
       backward_array_store(a, elem_size, i, val, false, invariant);
       i = i + e_sz;
+    }
+
+    if (e < *ub && !is_bottom()) {
+      // As in the forward direction, the elements after e are not stored
+      // one by one: the cells they overlap are killed, then the result is
+      // met with the forward invariant.
+      kill_cells_between(a, e + number_t(e_sz), *ub + number_t(e_sz));
+      *this = *this & invariant;
     }
   }
 
@@ -2982,6 +3191,36 @@ public:
       auto filtered_csts = filter_nonscalar_vars(std::move(csts));
       if (!filtered_csts.is_true()) {
         res += filtered_csts;
+      }
+    }
+    return res;
+  }
+
+  // The summary domain's constraints, where the ghost variable of each cell
+  // of an array that is not smashed stands for the cell's element: e.g.,
+  // the ghost of <0, 4> of A stands for A[0:4].
+  array_constraint_system_t to_array_constraint_system() const override {
+    using element_t = typename array_constraint_system_t::element;
+
+    array_constraint_system_t res = m_base_dom.to_array_constraint_system();
+    if (res.is_false()) {
+      return res;
+    }
+    for (auto it = m_array_map.begin(), et = m_array_map.end(); it != et;
+         ++it) {
+      variable_t a = it->first;
+      array_state as = it->second;
+      if (as.is_smashed()) {
+        continue;
+      }
+      for (auto const &c : as.get_offset_map().get_all_cells()) {
+        if (auto ghost = m_cell_ghost_man.get_ghost(a, c)) {
+          res.add_element(
+              *ghost,
+              element_t(a,
+                        number_t(static_cast<int64_t>(c.get_offset().index())),
+                        number_t(static_cast<int64_t>(c.get_size()))));
+        }
       }
     }
     return res;
@@ -3103,8 +3342,8 @@ public:
 
 }; // end array_adaptive_domain
 
-template <typename Dom, typename Params>
-struct abstract_domain_traits<array_adaptive_domain<Dom, Params>> {
+template <typename Dom, typename Params, typename SummaryDomain>
+struct abstract_domain_traits<array_adaptive_domain<Dom, Params, SummaryDomain>> {
   using number_t = typename Dom::number_t;
   using varname_t = typename Dom::varname_t;
 };

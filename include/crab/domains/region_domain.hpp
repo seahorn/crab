@@ -114,6 +114,7 @@ class region_domain final
   using abstract_domain_t = abstract_domain_api<region_domain_t>;
 
 public:
+  using typename abstract_domain_t::array_constraint_system_t;
   using typename abstract_domain_t::disjunctive_linear_constraint_system_t;
   using typename abstract_domain_t::interval_t;
   using typename abstract_domain_t::linear_constraint_system_t;
@@ -2802,6 +2803,10 @@ public:
   to_disjunctive_linear_constraint_system() const override {
     CRAB_ERROR("region_domain::to_disjunctive_linear_constraint_system not "
                "implemented");
+  }
+
+  array_constraint_system_t to_array_constraint_system() const override {
+    CRAB_ERROR("region_domain::to_array_constraint_system not implemented");
   }
 
   std::string domain_name() const override {

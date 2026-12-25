@@ -2,71 +2,101 @@
 Program 1: forall 0<= i< 10. a[i] = 123456
 Invariants using ArrayAdapt
 entry=({}, {})
-bb1=({}, {i -> [0, 10]; A0.smashed -> [0, 123456]})
-bb1_f=({}, {i -> [0, 10]; A0.smashed -> [0, 123456]})
-ret=({}, {i -> [10, 10]; A0.smashed -> [0, 123456]})
-bb1_t=({}, {i -> [0, 10]; A0.smashed -> [0, 123456]})
-bb2=({}, {i -> [0, 9]; A0.smashed -> [0, 123456]})
-Abstract trace: entry (bb1 bb1_t bb2)^{3} bb1_f ret
+bb1=({}, {i -> [0, 10]})
+{A0}: {0} {A0 -> [0, 123456], A0$j -> [0, 9]} {i}? {A0 -> [0, 123456], A0$j -> [0, 9]} {10}? {} {+oo}
+bb1_f=({}, {i -> [0, 10]})
+{A0}: {0} {A0 -> [0, 123456], A0$j -> [0, 9]} {i}? {A0 -> [0, 123456], A0$j -> [0, 9]} {10}? {} {+oo}
+ret=({}, {i -> [10, 10]})
+{A0}: {0} {A0 -> [0, 123456], A0$j -> [0, 9]} {10, i} {} {+oo}
+bb1_t=({}, {i -> [0, 10]})
+{A0}: {0} {A0 -> [0, 123456], A0$j -> [0, 9]} {i}? {A0 -> [0, 123456], A0$j -> [0, 9]} {10}? {} {+oo}
+bb2=({}, {i -> [0, 9]})
+{A0}: {0} {A0 -> [0, 123456], A0$j -> [0, 9]} {i}? {A0 -> [0, 123456], A0$j -> [0, 9]} {10} {} {+oo}
+Abstract trace: entry (bb1 bb1_t bb2)^{4} bb1_f ret
 
 Program 2: forall 0<= i< 10. a[i] = b[i] = x and x = 123456
 Invariants using ArrayAdapt
 entry=({}, {})
-bb1=({}, {i -> [0, 10]; A.smashed -> [0, 123456]; B.smashed -> [0, 123456]})
-bb1_f=({}, {i -> [0, 10]; A.smashed -> [0, 123456]; B.smashed -> [0, 123456]})
-ret=({}, {i -> [10, 10]; A.smashed -> [0, 123456]; B.smashed -> [0, 123456]})
-bb1_t=({}, {i -> [0, 10]; A.smashed -> [0, 123456]; B.smashed -> [0, 123456]})
-bb2=({}, {i -> [0, 9]; A.smashed -> [0, 123456]; B.smashed -> [0, 123456]})
-Abstract trace: entry (bb1 bb1_t bb2)^{3} bb1_f ret
+bb1=({}, {i -> [0, 10]})
+{A, B}: {0} {A -> [0, 123456], B -> [0, 123456], B$j -> [0, 9]} {i}? {A -> [0, 123456], B -> [0, 123456], B$j -> [0, 9]} {10}? {} {+oo}
+bb1_f=({}, {i -> [0, 10]})
+{A, B}: {0} {A -> [0, 123456], B -> [0, 123456], B$j -> [0, 9]} {i}? {A -> [0, 123456], B -> [0, 123456], B$j -> [0, 9]} {10}? {} {+oo}
+ret=({}, {i -> [10, 10]})
+{A, B}: {0} {A -> [0, 123456], B -> [0, 123456], B$j -> [0, 9]} {10, i} {} {+oo}
+bb1_t=({}, {i -> [0, 10]})
+{A, B}: {0} {A -> [0, 123456], B -> [0, 123456], B$j -> [0, 9]} {i}? {A -> [0, 123456], B -> [0, 123456], B$j -> [0, 9]} {10}? {} {+oo}
+bb2=({}, {i -> [0, 9]})
+{A, B}: {0} {A -> [0, 123456], B -> [0, 123456], B$j -> [0, 9]} {i}? {A -> [0, 123456], B -> [0, 123456], B$j -> [0, 9]} {10} {} {+oo}
+Abstract trace: entry (bb1 bb1_t bb2)^{4} bb1_f ret
 
 Program 3: forall 0<= i< 10. a[i] = 8 and b[i] = 5
 Invariants using ArrayAdapt
 entry=({}, {})
-bb1=({}, {i -> [0, 10]; A.smashed -> [0, 8]; B.smashed -> [0, 5]})
-bb1_f=({}, {i -> [0, 10]; A.smashed -> [0, 8]; B.smashed -> [0, 5]})
-ret=({}, {i -> [10, 10]; A.smashed -> [0, 8]; B.smashed -> [0, 5]})
-bb1_t=({}, {i -> [0, 10]; A.smashed -> [0, 8]; B.smashed -> [0, 5]})
-bb2=({}, {i -> [0, 9]; A.smashed -> [0, 8]; B.smashed -> [0, 5]})
-Abstract trace: entry (bb1 bb1_t bb2)^{3} bb1_f ret
+bb1=({}, {i -> [0, 10]})
+{A, B}: {0} {A -> [0, 8], B -> [0, 5], B$j -> [0, 9]} {i}? {A -> [0, 8], B -> [0, 5], B$j -> [0, 9]} {10}? {} {+oo}
+bb1_f=({}, {i -> [0, 10]})
+{A, B}: {0} {A -> [0, 8], B -> [0, 5], B$j -> [0, 9]} {i}? {A -> [0, 8], B -> [0, 5], B$j -> [0, 9]} {10}? {} {+oo}
+ret=({}, {i -> [10, 10]})
+{A, B}: {0} {A -> [0, 8], B -> [0, 5], B$j -> [0, 9]} {10, i} {} {+oo}
+bb1_t=({}, {i -> [0, 10]})
+{A, B}: {0} {A -> [0, 8], B -> [0, 5], B$j -> [0, 9]} {i}? {A -> [0, 8], B -> [0, 5], B$j -> [0, 9]} {10}? {} {+oo}
+bb2=({}, {i -> [0, 9]})
+{A, B}: {0} {A -> [0, 8], B -> [0, 5], B$j -> [0, 9]} {i}? {A -> [0, 8], B -> [0, 5], B$j -> [0, 9]} {10} {} {+oo}
+Abstract trace: entry (bb1 bb1_t bb2)^{4} bb1_f ret
 
 Program 4: forall 0<= i < n. a[i] = 123456 (unbounded loop)
 Invariants using ArrayAdapt
 entry=({}, {})
 bb1=({}, {i -> [0, +oo]; n -> [1, +oo]})
+{A}: {0} {A -> [123456, 123456], A$j -> [0, +oo]} {i}? {} {+oo}
 bb1_f=({}, {i -> [0, +oo]; n -> [1, +oo]})
+{A}: {0} {A -> [123456, 123456], A$j -> [0, +oo]} {i}? {} {+oo}
 ret=({}, {i -> [1, +oo]; n -> [1, +oo]})
+{A}: {0} {A -> [123456, 123456], A$j -> [0, +oo]} {i} {} {+oo}
 bb1_t=({}, {i -> [0, +oo]; n -> [1, +oo]})
+{A}: {0} {A -> [123456, 123456], A$j -> [0, +oo]} {i}? {} {+oo}
 bb2=({}, {i -> [0, +oo]; n -> [1, +oo]})
+{A}: {0} {A -> [123456, 123456], A$j -> [0, +oo]} {i}? {} {+oo}
 Abstract trace: entry (bb1 bb1_t bb2)^{3} bb1_f ret
 
 Program 5: for all 0<= i< 10. a[i] = 123456 (assume elem size=4 bytes)
 Invariants using ArrayAdapt
 entry=({}, {})
-bb1=({}, {i -> [0, 10]; A.smashed -> [0, 123456]})
-bb1_f=({}, {i -> [0, 10]; A.smashed -> [0, 123456]})
-ret=({}, {i -> [10, 10]; A.smashed -> [0, 123456]})
-bb1_t=({}, {i -> [0, 10]; A.smashed -> [0, 123456]})
-bb2=({}, {i -> [0, 9]; A.smashed -> [0, 123456]})
+bb1=({}, {i -> [0, 10]})
+bb1_f=({}, {i -> [0, 10]})
+ret=({}, {i -> [10, 10]})
+bb1_t=({}, {i -> [0, 10]})
+bb2=({}, {i -> [0, 9]})
 Abstract trace: entry (bb1 bb1_t bb2)^{3} bb1_f ret
 
 Program 6: a[0] = 89 and for all 1<= i < n. a[i] = a[i-1]
 Invariants using ArrayAdapt
 entry=({}, {})
 bb1=({}, {i -> [1, +oo]; n -> [2, +oo]; val -> [89, 89]})
+{A}: {0} {A -> [89, 89], A$j -> [0, +oo]} {i-1}? {A -> [89, 89], A$j -> [0, +oo]} {i} {} {+oo}
 bb1_f=({}, {i -> [1, +oo]; n -> [2, +oo]; val -> [89, 89]})
+{A}: {0} {A -> [89, 89], A$j -> [0, +oo]} {i-1}? {A -> [89, 89], A$j -> [0, +oo]} {i} {} {+oo}
 ret=({}, {i -> [2, +oo]; n -> [2, +oo]; val -> [89, 89]})
+{A}: {0} {A -> [89, 89], A$j -> [0, +oo]} {i-1} {A -> [89, 89], A$j -> [0, +oo]} {i} {} {+oo}
 bb1_t=({}, {i -> [1, +oo]; n -> [2, +oo]; val -> [89, 89]})
+{A}: {0} {A -> [89, 89], A$j -> [0, +oo]} {i-1}? {A -> [89, 89], A$j -> [0, +oo]} {i} {} {+oo}
 bb2=({}, {i -> [1, +oo]; n -> [2, +oo]; val -> [89, 89]})
+{A}: {0} {A -> [89, 89], A$j -> [0, +oo]} {i-1}? {A -> [89, 89], A$j -> [0, +oo]} {i} {} {+oo}
 Abstract trace: entry (bb1 bb1_t bb2)^{3} bb1_f ret
 
 Program 7: forall 0<= i< 10 and i % 2 = 0. a[i] = 123456
 Invariants using ArrayAdapt
 entry=({}, {})
-bb1=({}, {i -> [0, 11]; n -> [1, +oo]; A.smashed -> [0, 123456]})
-bb1_f=({}, {i -> [0, 11]; n -> [1, +oo]; A.smashed -> [0, 123456]})
-ret=({}, {i -> [10, 11]; n -> [1, +oo]; A.smashed -> [0, 123456]})
-bb1_t=({}, {i -> [0, 11]; n -> [1, +oo]; A.smashed -> [0, 123456]})
-bb2=({}, {i -> [0, 9]; n -> [1, +oo]; A.smashed -> [0, 123456]})
+bb1=({}, {i -> [0, 11]; n -> [1, +oo]})
+{A}: {0} {A -> [0, 123456], A$j -> [0, 9]} {10}? {} {+oo}
+bb1_f=({}, {i -> [0, 11]; n -> [1, +oo]})
+{A}: {0} {A -> [0, 123456], A$j -> [0, 9]} {10}? {} {+oo}
+ret=({}, {i -> [10, 11]; n -> [1, +oo]})
+{A}: {0} {A -> [0, 123456], A$j -> [0, 9]} {10} {} {+oo}
+bb1_t=({}, {i -> [0, 11]; n -> [1, +oo]})
+{A}: {0} {A -> [0, 123456], A$j -> [0, 9]} {10}? {} {+oo}
+bb2=({}, {i -> [0, 9]; n -> [1, +oo]})
+{A}: {0} {A -> [0, 123456], A$j -> [0, 9]} {10} {} {+oo}
 Abstract trace: entry (bb1 bb1_t bb2)^{4} bb1_f ret
 
 Program 8: forall 0<= i < n. 1 <= a[i] <= 2
@@ -86,22 +116,37 @@ Abstract trace: entry (bb1 bb1_t bb2 bb2b bb2a)^{3} bb1_f2 bb1_f1 bb1_f ret
 Program 9: forall 0<= i < n. a[i] == 123456 (decrementing loop)
 Invariants using ArrayAdapt
 entry=({}, {})
-bb1=({}, {i -> [-1, 9]; A.smashed -> [0, 123456]})
-bb1_f=({}, {i -> [-1, 9]; A.smashed -> [0, 123456]})
-ret=({}, {i -> [-1, -1]; A.smashed -> [0, 123456]})
-bb1_t=({}, {i -> [-1, 9]; A.smashed -> [0, 123456]})
-bb2=({}, {i -> [0, 9]; A.smashed -> [0, 123456]})
-Abstract trace: entry (bb1 bb1_t bb2)^{3} bb1_f ret
+bb1=({}, {i -> [-1, 9]})
+{A}: {0} {A -> [0, 123456], A$j -> [0, 9]} {10}? {} {+oo}
+bb1_f=({}, {i -> [-1, 9]})
+{A}: {0} {A -> [0, 123456], A$j -> [0, 9]} {10}? {} {+oo}
+ret=({}, {i -> [-1, -1]})
+{A}: {0} {A -> [0, 123456], A$j -> [0, 9]} {10} {} {+oo}
+bb1_t=({}, {i -> [-1, 9]})
+{A}: {0} {A -> [0, 123456], A$j -> [0, 9]} {10}? {} {+oo}
+bb2=({}, {i -> [0, 9]})
+{A}: {0} {A -> [0, 123456], A$j -> [0, 9]} {10} {} {+oo}
+Abstract trace: entry (bb1 bb1_t bb2)^{4} bb1_f ret
 
 Program 11: forall 0<= i< 10. a[i] = true and b[i] = false
 Invariants using ArrayAdapt
 entry=({}, {})
-bb1=({TRUE -> true; FALSE -> false; A.smashed -> true; B.smashed -> false}, {i -> [0, 10]})
-bb1_f=({TRUE -> true; FALSE -> false; A.smashed -> true; B.smashed -> false}, {i -> [0, 10]})
-ret=({TRUE -> true; FALSE -> false; A.smashed -> true; B.smashed -> false}, {i -> [10, 10]})
-bb1_t=({TRUE -> true; FALSE -> false; A.smashed -> true; B.smashed -> false}, {i -> [0, 10]})
-bb2=({TRUE -> true; FALSE -> false; A.smashed -> true; B.smashed -> false}, {i -> [0, 9]})
-Abstract trace: entry (bb1 bb1_t bb2)^{3} bb1_f ret
+bb1=({TRUE -> true; FALSE -> false}, {i -> [0, 10]})
+{A}: {0} {A$j -> [0, 9]} {A -> true} {i}? {A$j -> [0, 9]} {A -> true} {10}? {} {+oo}
+{B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10}? {} {+oo}
+bb1_f=({TRUE -> true; FALSE -> false}, {i -> [0, 10]})
+{A}: {0} {A$j -> [0, 9]} {A -> true} {i}? {A$j -> [0, 9]} {A -> true} {10}? {} {+oo}
+{B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10}? {} {+oo}
+ret=({TRUE -> true; FALSE -> false}, {i -> [10, 10]})
+{A}: {0} {A$j -> [0, 9]} {A -> true} {10, i} {} {+oo}
+{B}: {0} {B$j -> [0, 9]} {B -> false} {10, i} {} {+oo}
+bb1_t=({TRUE -> true; FALSE -> false}, {i -> [0, 10]})
+{A}: {0} {A$j -> [0, 9]} {A -> true} {i}? {A$j -> [0, 9]} {A -> true} {10}? {} {+oo}
+{B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10}? {} {+oo}
+bb2=({TRUE -> true; FALSE -> false}, {i -> [0, 9]})
+{A}: {0} {A$j -> [0, 9]} {A -> true} {i}? {A$j -> [0, 9]} {A -> true} {10} {} {+oo}
+{B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10} {} {+oo}
+Abstract trace: entry (bb1 bb1_t bb2)^{4} bb1_f ret
 
 === End ./test-bin/array_adaptive1 ===
 === Begin ./test-bin/array_adaptive2 ===

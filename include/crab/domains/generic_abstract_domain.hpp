@@ -40,6 +40,8 @@ public:
       ikos::linear_constraint_system<number_t, varname_t>;
   using disjunctive_linear_constraint_system_t =
       ikos::disjunctive_linear_constraint_system<number_t, varname_t>;
+  using array_constraint_system_t =
+      array_constraint_system<number_t, varname_t>;
   using variable_t = variable<number_t, varname_t>;
   using variable_or_constant_t = variable_or_constant<number_t, varname_t>;
   using variable_vector_t = std::vector<variable_t>;
@@ -224,6 +226,7 @@ private:
     virtual linear_constraint_system_t to_linear_constraint_system() const = 0;
     virtual disjunctive_linear_constraint_system_t
     to_disjunctive_linear_constraint_system() const = 0;
+    virtual array_constraint_system_t to_array_constraint_system() const = 0;
     virtual void rename(const variable_vector_t &from,
                         const variable_vector_t &to) = 0;
     virtual void normalize() = 0;
@@ -641,6 +644,9 @@ private:
     to_disjunctive_linear_constraint_system() const override {
       return m_inv.to_disjunctive_linear_constraint_system();
     }
+    array_constraint_system_t to_array_constraint_system() const override {
+      return m_inv.to_array_constraint_system();
+    }
     void rename(const variable_vector_t &from,
                 const variable_vector_t &to) override {
       m_inv.rename(from, to);
@@ -1010,6 +1016,9 @@ public:
   to_disjunctive_linear_constraint_system() const override {
     return m_concept->to_disjunctive_linear_constraint_system();
   }
+  array_constraint_system_t to_array_constraint_system() const override {
+    return m_concept->to_array_constraint_system();
+  }
   void rename(const variable_vector_t &from,
               const variable_vector_t &to) override {
     m_concept->rename(from, to);
@@ -1071,6 +1080,8 @@ public:
       ikos::linear_constraint_system<number_t, varname_t>;
   using disjunctive_linear_constraint_system_t =
       ikos::disjunctive_linear_constraint_system<number_t, varname_t>;
+  using array_constraint_system_t =
+      array_constraint_system<number_t, varname_t>;
   using variable_t = variable<number_t, varname_t>;
   using variable_or_constant_t = variable_or_constant<number_t, varname_t>;
   using variable_vector_t = std::vector<variable_t>;
@@ -1554,6 +1565,10 @@ public:
   disjunctive_linear_constraint_system_t
   to_disjunctive_linear_constraint_system() const override {
     return norm().to_disjunctive_linear_constraint_system();
+  }
+
+  array_constraint_system_t to_array_constraint_system() const override {
+    return norm().to_array_constraint_system();
   }
 
   void rename(const variable_vector_t &from,

@@ -4,6 +4,7 @@
 #include <crab/domains/inter_abstract_operations_callsite_info.hpp>
 #include <crab/domains/boolean.hpp>
 #include <crab/fixpoint/thresholds.hpp>
+#include <crab/types/array_constraints.hpp>
 #include <crab/types/linear_constraints.hpp>
 #include <crab/types/reference_constraints.hpp>
 #include <crab/types/variable.hpp>
@@ -72,6 +73,8 @@ public:
       ikos::linear_constraint_system<number_t, varname_t>;
   using disjunctive_linear_constraint_system_t =
       ikos::disjunctive_linear_constraint_system<number_t, varname_t>;
+  using array_constraint_system_t =
+      array_constraint_system<number_t, varname_t>;
   using variable_t = variable<number_t, varname_t>;
   using variable_or_constant_t = variable_or_constant<number_t, varname_t>;
   using variable_vector_t = std::vector<variable_t>;
@@ -192,6 +195,19 @@ public:
 			   const variable_t &b1, const variable_t &b2) = 0;
   
   /**************************** Array operations *****************************/
+  // Wide-byte semantics. Arrays are byte-addressed: an access of elem_size N
+  // at index i covers the bytes [i, i+N). A store removes every cell
+  // overlapping [i, i+N) and creates the cell (i, N, val); a load at (i, N)
+  // returns the value of the cell (i, N) if it exists and any value
+  // otherwise (no cell, or a cell of another size). With N = 1 everywhere
+  // this is the usual map from indices to values, and it over-approximates
+  // a byte-addressable memory whatever its byte order. Array domains
+  // over-approximate the wide-byte semantics.
+  //
+  // E.g., after a[0] := 5 (4 bytes), a load of 4 bytes at 0 returns 5,
+  // while a load of 2 bytes at 0 returns any value; after a further
+  // a[2] := 7 (2 bytes), a load of 4 bytes at 0 returns any value.
+
   // make a fresh array with contents a[j] initialized to val such that
   // j \in [lb_idx,ub_idx] and j % elem_size == val.
   // elem_size is in bytes.
@@ -374,6 +390,14 @@ public:
   // of linear constraints.
   virtual disjunctive_linear_constraint_system_t
   to_disjunctive_linear_constraint_system() const = 0;
+
+  // Convert the abstract state into a conjunction of linear constraints and
+  // universally quantified constraints over array elements. Only array
+  // domains have the latter, so by default this is
+  // to_linear_constraint_system.
+  virtual array_constraint_system_t to_array_constraint_system() const {
+    return array_constraint_system_t(to_linear_constraint_system());
+  }
 
   // Rename in the abstract state the variables "from" with those from to.
   //
