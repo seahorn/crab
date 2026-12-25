@@ -135,17 +135,17 @@ bb1=({TRUE -> true; FALSE -> false}, {i -> [0, 10]})
 {A}: {0} {A$j -> [0, 9]} {A -> true} {i}? {A$j -> [0, 9]} {A -> true} {10}? {} {+oo}
 {B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10}? {} {+oo}
 bb1_f=({TRUE -> true; FALSE -> false}, {i -> [0, 10]})
-{B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10}? {} {+oo}
 {A}: {0} {A$j -> [0, 9]} {A -> true} {i}? {A$j -> [0, 9]} {A -> true} {10}? {} {+oo}
+{B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10}? {} {+oo}
 ret=({TRUE -> true; FALSE -> false}, {i -> [10, 10]})
-{B}: {0} {B$j -> [0, 9]} {B -> false} {10, i} {} {+oo}
 {A}: {0} {A$j -> [0, 9]} {A -> true} {10, i} {} {+oo}
+{B}: {0} {B$j -> [0, 9]} {B -> false} {10, i} {} {+oo}
 bb1_t=({TRUE -> true; FALSE -> false}, {i -> [0, 10]})
-{B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10}? {} {+oo}
 {A}: {0} {A$j -> [0, 9]} {A -> true} {i}? {A$j -> [0, 9]} {A -> true} {10}? {} {+oo}
+{B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10}? {} {+oo}
 bb2=({TRUE -> true; FALSE -> false}, {i -> [0, 9]})
-{B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10} {} {+oo}
 {A}: {0} {A$j -> [0, 9]} {A -> true} {i}? {A$j -> [0, 9]} {A -> true} {10} {} {+oo}
+{B}: {0} {B$j -> [0, 9]} {B -> false} {i}? {B$j -> [0, 9]} {B -> false} {10} {} {+oo}
 Abstract trace: entry (bb1 bb1_t bb2)^{4} bb1_f ret
 
 === End ./test-bin/array_adaptive1 ===

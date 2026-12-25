@@ -186,10 +186,28 @@ private:
            ty.is_bool_array();
   }
 
+  using group_list_t =
+      std::vector<std::pair<variable_t, std::vector<variable_t>>>;
+
+  // The groups as (representative, sorted arrays) pairs, ordered by their
+  // first array. equiv_classes_elems is an unordered map whose order differs
+  // between standard libraries, and the result of some operations, and the
+  // printed state, depend on the order in which groups are visited.
+  static group_list_t sorted_groups(const groups_t &groups) {
+    group_list_t res;
+    for (auto const &kv : groups.equiv_classes_elems()) {
+      res.emplace_back(kv.first, kv.second);
+    }
+    std::sort(res.begin(), res.end(), [](auto const &x, auto const &y) {
+      return x.second.front() < y.second.front();
+    });
+    return res;
+  }
+
   // The arrays in m_groups
   std::vector<variable_t> arrays() const {
     std::vector<variable_t> res;
-    for (auto const &kv : m_groups.equiv_classes_elems()) {
+    for (auto const &kv : sorted_groups(m_groups)) {
       res.insert(res.end(), kv.second.begin(), kv.second.end());
     }
     return res;
@@ -205,7 +223,7 @@ private:
       return;
     }
     std::vector<variable_t> drop;
-    for (auto const &kv : m_groups.equiv_classes_elems()) {
+    for (auto const &kv : sorted_groups(m_groups)) {
       const segmentation_t &seg = shared_group_of(kv.first);
       if (seg.is_bottom()) {
         set_to_bottom();
@@ -305,7 +323,7 @@ private:
   // Apply f to every group's segmentation that mentions x, leaving the
   // others shared
   template <class F> void for_each_mentioning(const variable_t &x, F f) {
-    for (auto const &kv : m_groups.equiv_classes_elems()) {
+    for (auto const &kv : sorted_groups(m_groups)) {
       if (shared_group_of(kv.first).mentions(x)) {
         f(group_of(kv.first));
       }
@@ -314,7 +332,7 @@ private:
 
   // Apply f to every group's segmentation
   template <class F> void for_each_group(F f) {
-    for (auto const &kv : m_groups.equiv_classes_elems()) {
+    for (auto const &kv : sorted_groups(m_groups)) {
       f(group_of(kv.first));
     }
   }
@@ -347,7 +365,7 @@ private:
     if (is_bottom()) {
       return res;
     }
-    for (auto const &kv : m_groups.equiv_classes_elems()) {
+    for (auto const &kv : sorted_groups(m_groups)) {
       const segmentation_t &seg = shared_group_of(kv.first);
       res += seg.template bound_equalities<linear_constraint_system_t>();
       res += seg.template bound_orderings<linear_constraint_system_t>();
@@ -369,7 +387,7 @@ private:
     if (m_scalar.is_bottom() || m_groups.is_bottom()) {
       return;
     }
-    for (auto const &kv : m_groups.equiv_classes_elems()) {
+    for (auto const &kv : sorted_groups(m_groups)) {
       m_scalar += shared_group_of(kv.first)
                       .template bound_equalities<linear_constraint_system_t>();
     }
@@ -480,7 +498,7 @@ private:
     if (groups.is_bottom()) {
       return res;
     }
-    for (auto const &kv : groups.equiv_classes_elems()) {
+    for (auto const &kv : sorted_groups(groups)) {
       for (auto const &a : kv.second) {
         if (auto s = elem_size_of(l.m_elem_size, a)) {
           res[a] = *s;
@@ -560,7 +578,26 @@ public:
     return l.m_groups <= o.m_groups;
   }
 
-  void operator|=(const fun_array_t &o) override { *this = *this | o; }
+  // As operator|, but with the scalar domain's in-place join, which may
+  // differ from its operator| beyond the abstract value: e.g., Apron's
+  // operator| removes unconstrained dimensions and |= keeps them.
+  void operator|=(const fun_array_t &o) override {
+    if (o.is_bottom()) {
+      return;
+    }
+    if (is_bottom()) {
+      *this = o;
+      return;
+    }
+    fun_array_t l(*this), r(o);
+    prepare(l, r, true);
+    m_groups = l.m_groups | r.m_groups;
+    m_elem_size = elem_sizes(m_groups, l, r);
+    m_equiv = m_equiv.join(o.m_equiv, m_scalar, o.m_scalar);
+    m_scalar |= o.m_scalar;
+    normalize_arrays();
+    reduce_scalar_from_bounds();
+  }
 
   // Join: the segmentations are saturated (prepare), then the union-find
   // aligns the groups of both sides (merging them by meet) and joins the
@@ -582,7 +619,24 @@ public:
     return res;
   }
 
-  void operator&=(const fun_array_t &o) override { *this = *this & o; }
+  // As operator&, with the scalar domain's in-place meet (see operator|=)
+  void operator&=(const fun_array_t &o) override {
+    if (is_bottom()) {
+      return;
+    }
+    if (o.is_bottom()) {
+      set_to_bottom();
+      return;
+    }
+    fun_array_t l(*this), r(o);
+    prepare(l, r, false);
+    m_groups = l.m_groups & r.m_groups;
+    m_elem_size = elem_sizes(m_groups, l, r);
+    m_equiv = m_equiv.meet(o.m_equiv, m_scalar, o.m_scalar);
+    m_scalar &= o.m_scalar;
+    normalize_arrays();
+    reduce_scalar_from_bounds();
+  }
 
   fun_array_t operator&(const fun_array_t &o) const override {
     if (is_bottom() || o.is_bottom()) {
@@ -703,7 +757,7 @@ public:
     if (x.get_type().is_array()) {
       if (m_groups.contains(x)) {
         segmentation_t seg = group_of(x);
-        for (auto const &kv : m_groups.equiv_classes_elems()) {
+        for (auto const &kv : sorted_groups(m_groups)) {
           for (auto const &b : kv.second) {
             if (!(b == x) && m_groups.find(b) == m_groups.find(x)) {
               seg.forget_array(b);
@@ -1032,7 +1086,7 @@ public:
       return;
     }
     for (auto const &v : val.variables()) {
-      for (auto const &kv : m_groups.equiv_classes_elems()) {
+      for (auto const &kv : sorted_groups(m_groups)) {
         if (m_groups.find(kv.first) != m_groups.find(a) &&
             shared_group_of(kv.first).mentions(v) &&
             group_has_size(kv.first, size)) {
@@ -1167,7 +1221,7 @@ public:
       }
       return res;
     };
-    for (auto const &kv : m_groups.equiv_classes_elems()) {
+    for (auto const &kv : sorted_groups(m_groups)) {
       boost::optional<uint64_t> size;
       for (auto const &a : kv.second) {
         if ((size = elem_size_of(m_elem_size, a))) {
@@ -1288,7 +1342,7 @@ public:
       o << "\n";
       m_equiv.write(o);
     }
-    for (auto const &kv : m_groups.equiv_classes_elems()) {
+    for (auto const &kv : sorted_groups(m_groups)) {
       o << "\n{";
       for (unsigned k = 0; k < kv.second.size(); ++k) {
         o << (k > 0 ? ", " : "") << kv.second[k];
